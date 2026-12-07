@@ -1,0 +1,21 @@
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Local SQLite database
+data/*.db
+data/*.sqlite
+data/*.sqlite3
+*.db
+
+# Environment & IDE
+.env
+.env.*
+.vscode/
+.idea/

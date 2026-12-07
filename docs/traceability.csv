@@ -1,0 +1,24 @@
+Functional Requirement,User Story / Acceptance Criteria,Component / API,Future Test
+FR-01,"US-01 / AC-01.1 (BR-02, BR-03, BR-04)","POST /tickets (app/routes/tickets.py)",test_create_ticket_returns_201_with_server_defaults
+FR-01,"US-01 / AC-01.2 (CLR-01)","POST /tickets (app/schemas/)",test_create_ticket_trims_subject_at_three_char_boundary
+FR-01,"US-01 / AC-01.3 (BR-02.1)","POST /tickets (app/schemas/)",test_create_ticket_rejects_invalid_length_or_category_with_422
+FR-02,"US-02 / AC-02.1, US-05 / AC-05.1","GET /tickets (app/routes/tickets.py, app/services/ticket_service.py)",test_list_tickets_combines_three_filters_with_and_in_created_order
+FR-02,"US-02 / AC-02.2, AC-02.3 (BR-13)","GET /tickets, GET /tickets/{id} (app/services/ticket_service.py)",test_employee_list_and_detail_isolate_foreign_tickets_with_403_and_missing_with_404
+FR-02,"US-05 / AC-05.2","GET /tickets (app/schemas/)",test_list_tickets_rejects_invalid_enum_or_unknown_query_param_with_422
+FR-02,"US-08 / AC-08.1, AC-08.2 (BR-09, BR-09.1, BR-13)","GET /tickets/important (app/routes/tickets.py, app/services/ticket_service.py)",test_important_tickets_include_high_critical_resolved_exclude_closed_and_isolate_employee
+FR-03,"US-04 / AC-04.1 (BR-02.1, BR-05, CLR-08)","PATCH /tickets/{id} (app/services/ticket_service.py)",test_patch_ticket_updates_priority_and_category_preserving_omitted_fields
+FR-03,"US-04 / AC-04.2, AC-04.3 (CLR-07, CLR-09)","PATCH /tickets/{id} (app/schemas/)",test_patch_ticket_rejects_empty_body_not_set_priority_and_immutable_fields_with_422
+FR-03,"US-04 / AC-04.3, US-03 / AC-03.2 (CLR-04)","PATCH /tickets/{id} (app/services/ticket_service.py)",test_patch_ticket_returns_409_when_closed_and_403_for_employee
+FR-04,"US-07 / AC-07.1 (BR-08.1, CLR-09)","PATCH /tickets/{id}/status (app/services/ticket_service.py)",test_status_lifecycle_advances_linearly_and_repeats_idempotently
+FR-04,"US-07 / AC-07.2 (BR-08.1)","PATCH /tickets/{id}/status (app/services/ticket_service.py)",test_status_matrix_4x4_rejects_skips_rollbacks_and_reopen_with_409
+FR-04,"US-07 / AC-07.3 (BR-08, CLR-02)","PATCH /tickets/{id}/status (app/services/ticket_service.py)",test_status_change_forbids_unassigned_other_specialist_and_employee_with_403
+FR-05,"US-03 / AC-03.1 (BR-06)","PATCH /tickets/{id} (app/services/ticket_service.py)",test_assign_and_unassign_it_specialist_with_explicit_null
+FR-05,"US-03 / AC-03.2 (BR-06)","PATCH /tickets/{id} (app/services/ticket_service.py)",test_assign_rejects_employee_and_nonexistent_user_with_422
+FR-06,"US-06 / AC-06.1 (CLR-04)","POST /tickets/{id}/comments, GET /tickets/{id}/comments (app/routes/comments.py)",test_comments_created_when_closed_and_listed_chronologically
+FR-06,"US-06 / AC-06.2 (BR-13)","POST /tickets/{id}/comments, GET /tickets/{id}/comments (app/services/ticket_service.py)",test_comments_forbid_foreign_employee_with_403
+FR-06,"US-06 / AC-06.2 (CLR-01)","POST /tickets/{id}/comments (app/schemas/)",test_comments_reject_blank_and_over_1000_char_text_with_422
+FR-07,"US-01 / AC-01.1 (NFR-03, ADR-01)","POST /tickets, GET /tickets/{id} (app/db.py, app/repositories/)",test_tickets_and_comments_persist_in_sqlite_across_app_restart
+FR-07,"US-04 / AC-04.2 (NFR-04, CLR-09)","PATCH /tickets/{id} (app/services/ticket_service.py, app/db.py)",test_mixed_patch_rolls_back_atomically_on_invalid_assignee
+FR-07,"US-01 / AC-01.3, US-02 / AC-02.3 (NFR-02, NFR-04)","HTTP Routes (app/routes/tickets.py, app/errors.py)",test_missing_or_unknown_x_user_id_returns_401_and_invalid_format_422
+FR-08,"US-10 (Future, ЛР4; BR-12)","POST /tickets/{id}/triage-suggestion (app/ai/triage.py TriageAdvisorPort)",N/A (відкладено до ЛР4)
+# Покриття активних вимог (FR-01..FR-07): 7 / 7 * 100% = 100% (21 майбутній тест; FR-08 зарезервовано для ЛР4)
