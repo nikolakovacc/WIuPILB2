@@ -147,7 +147,7 @@ def list_comments(db_path: Path, ticket_id: int, current_user: dict) -> list[dic
 def patch_ticket(
     db_path: Path, ticket_id: int, payload: TicketPatch, current_user: dict
 ) -> dict:
-    """Partially update category, priority, or assignee_id atomically."""
+    """Partially update category, priority, or assignee_id in one BEGIN IMMEDIATE tx."""
     if not payload.model_fields_set:
         raise AppError(
             422,
@@ -155,67 +155,86 @@ def patch_ticket(
             "At least one updatable field must be provided.",
         )
 
-    ticket = database.fetch_ticket_by_id(db_path, ticket_id)
-    if ticket is None:
-        raise AppError(404, "NOT_FOUND", f"Ticket {ticket_id} was not found.")
+    with database.connection_scope(db_path, immediate=True) as conn:
+        ticket = database.fetch_ticket_by_id_conn(conn, ticket_id)
+        if ticket is None:
+            raise AppError(404, "NOT_FOUND", f"Ticket {ticket_id} was not found.")
 
-    if current_user["role"] != "IT Specialist":
-        raise AppError(
-            403,
-            "FORBIDDEN",
-            "Only IT Specialist can update ticket metadata or assignee.",
-        )
-
-    if ticket["status"] == "Closed":
-        raise AppError(
-            409,
-            "TICKET_CLOSED",
-            "Closed tickets cannot be modified.",
-        )
-
-    if "assignee_id" in payload.model_fields_set and payload.assignee_id is not None:
-        assignee = database.fetch_user_by_id(db_path, payload.assignee_id)
-        if assignee is None or assignee["role"] != "IT Specialist":
+        if current_user["role"] != "IT Specialist":
             raise AppError(
-                422,
-                "VALIDATION_ERROR",
-                "Field 'assignee_id' must reference an existing IT Specialist.",
+                403,
+                "FORBIDDEN",
+                "Only IT Specialist can update ticket metadata or assignee.",
             )
 
-    updates = {
-        field: getattr(payload, field)
-        for field in payload.model_fields_set
-    }
-    return database.update_ticket_fields(db_path, ticket_id, updates)
+        if ticket["status"] == "Closed":
+            raise AppError(
+                409,
+                "TICKET_CLOSED",
+                "Closed tickets cannot be modified.",
+            )
+
+        if "assignee_id" in payload.model_fields_set and payload.assignee_id is not None:
+            assignee = database.fetch_user_by_id_conn(conn, payload.assignee_id)
+            if assignee is None or assignee["role"] != "IT Specialist":
+                raise AppError(
+                    422,
+                    "VALIDATION_ERROR",
+                    "Field 'assignee_id' must reference an existing IT Specialist.",
+                )
+
+        new_category = (
+            payload.category
+            if "category" in payload.model_fields_set and payload.category is not None
+            else ticket["category"]
+        )
+        new_priority = (
+            payload.priority
+            if "priority" in payload.model_fields_set and payload.priority is not None
+            else ticket["priority"]
+        )
+        new_assignee_id = (
+            payload.assignee_id
+            if "assignee_id" in payload.model_fields_set
+            else ticket["assignee_id"]
+        )
+        return database.update_ticket_fields_conn(
+            conn,
+            ticket_id,
+            category=new_category,
+            priority=new_priority,
+            assignee_id=new_assignee_id,
+        )
 
 
 def patch_ticket_status(
     db_path: Path, ticket_id: int, payload: TicketStatusPatch, current_user: dict
 ) -> dict:
-    """Transition ticket status linearly according to the 4x4 lifecycle matrix."""
-    ticket = database.fetch_ticket_by_id(db_path, ticket_id)
-    if ticket is None:
-        raise AppError(404, "NOT_FOUND", f"Ticket {ticket_id} was not found.")
+    """Transition ticket status linearly in one BEGIN IMMEDIATE tx."""
+    with database.connection_scope(db_path, immediate=True) as conn:
+        ticket = database.fetch_ticket_by_id_conn(conn, ticket_id)
+        if ticket is None:
+            raise AppError(404, "NOT_FOUND", f"Ticket {ticket_id} was not found.")
 
-    if (
-        current_user["role"] != "IT Specialist"
-        or ticket["assignee_id"] != current_user["id"]
-    ):
-        raise AppError(
-            403,
-            "FORBIDDEN",
-            "Only the assigned IT Specialist can change ticket status.",
-        )
+        if (
+            current_user["role"] != "IT Specialist"
+            or ticket["assignee_id"] != current_user["id"]
+        ):
+            raise AppError(
+                403,
+                "FORBIDDEN",
+                "Only the assigned IT Specialist can change ticket status.",
+            )
 
-    if payload.status == ticket["status"]:
-        return ticket
+        if payload.status == ticket["status"]:
+            return ticket
 
-    expected_next = ALLOWED_STATUS_TRANSITIONS.get(ticket["status"])
-    if expected_next != payload.status:
-        raise AppError(
-            409,
-            "INVALID_STATUS_TRANSITION",
-            f"Transition from '{ticket['status']}' to '{payload.status}' is forbidden by lifecycle rules.",
-        )
+        expected_next = ALLOWED_STATUS_TRANSITIONS.get(ticket["status"])
+        if expected_next != payload.status:
+            raise AppError(
+                409,
+                "INVALID_STATUS_TRANSITION",
+                f"Transition from '{ticket['status']}' to '{payload.status}' is forbidden by lifecycle rules.",
+            )
 
-    return database.update_ticket_status(db_path, ticket_id, payload.status)
+        return database.update_ticket_status_conn(conn, ticket_id, payload.status)

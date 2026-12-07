@@ -93,3 +93,13 @@ def test_comments_reject_blank_and_over_1000_char_text_with_422(
         == 422
     )
     assert client.get(f"/tickets/{t['id']}/comments", headers=EMP_1).json() == []
+
+    r_min = client.post(
+        f"/tickets/{t['id']}/comments", headers=EMP_1, json={"text": " a "}
+    )
+    r_max = client.post(
+        f"/tickets/{t['id']}/comments", headers=EMP_1, json={"text": "b" * 1000}
+    )
+    assert r_min.status_code == 201
+    assert r_min.json()["text"] == "a"
+    assert r_max.status_code == 201

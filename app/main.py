@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, Request
@@ -15,12 +17,18 @@ from app.services import AppError
 DEFAULT_DB_PATH = Path("data/app.db")
 
 
-def create_app(db_path: str | Path = DEFAULT_DB_PATH) -> FastAPI:
+def create_app(db_path: str | Path | None = None) -> FastAPI:
     """Create and configure the IT Helpdesk FastAPI application."""
-    resolved_path = Path(db_path)
-    init_db(resolved_path)
+    resolved_path = Path(db_path) if db_path is not None else DEFAULT_DB_PATH
+    if db_path is not None:
+        init_db(resolved_path)
 
-    application = FastAPI(title="IT Helpdesk API", version="1.0.0")
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+        init_db(resolved_path)
+        yield
+
+    application = FastAPI(title="IT Helpdesk API", version="1.0.0", lifespan=lifespan)
     application.state.db_path = resolved_path
 
     @application.exception_handler(AppError)

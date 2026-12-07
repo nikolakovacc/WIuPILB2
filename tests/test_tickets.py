@@ -192,6 +192,30 @@ def test_list_tickets_combines_three_filters_with_and_in_created_order(
     r_all = client.get("/tickets", headers=SPEC_3)
     assert [t["id"] for t in r_all.json()] == [t1["id"], t2["id"], t3["id"], t4["id"]]
 
+    r_only_status = client.get("/tickets", headers=SPEC_3, params={"status": "In Progress"})
+    assert [t["id"] for t in r_only_status.json()] == [t2["id"]]
+
+    r_only_priority = client.get("/tickets", headers=SPEC_3, params={"priority": "High"})
+    assert [t["id"] for t in r_only_priority.json()] == [t2["id"], t3["id"]]
+
+
+def test_list_and_detail_reflect_updated_status_and_assignee(
+    client: TestClient,
+) -> None:
+    """AC-05.1: GET /tickets and GET /tickets/{id} agree on status and assignee_id."""
+    t = _create_ticket(client, EMP_1, subject="Track progress")
+    client.patch(f"/tickets/{t['id']}", headers=SPEC_3, json={"assignee_id": 3})
+    client.patch(
+        f"/tickets/{t['id']}/status", headers=SPEC_3, json={"status": "In Progress"}
+    )
+
+    for headers in (EMP_1, SPEC_3):
+        items = client.get("/tickets", headers=headers).json()
+        detail = client.get(f"/tickets/{t['id']}", headers=headers).json()
+        assert len(items) == 1
+        assert items[0]["status"] == detail["status"] == "In Progress"
+        assert items[0]["assignee_id"] == detail["assignee_id"] == 3
+
 
 def test_list_tickets_rejects_invalid_enum_or_unknown_query_param_with_422(
     client: TestClient,
@@ -243,6 +267,36 @@ def test_important_tickets_include_high_critical_resolved_exclude_closed_and_iso
     r_emp1 = client.get("/tickets/important", headers=EMP_1)
     assert r_emp1.status_code == 200
     assert [t["id"] for t in r_emp1.json()] == [t1["id"]]
+
+    client.patch(f"/tickets/{t2['id']}/status", headers=SPEC_3, json={"status": "Closed"})
+    r_empty = client.get("/tickets/important", headers=EMP_2)
+    assert r_empty.status_code == 200
+    assert r_empty.json() == []
+
+
+def test_description_length_boundaries(client: TestClient) -> None:
+    """CLR-01: description boundaries 1 and 2000 pass (201); 2001 fails (422)."""
+    r_min = client.post(
+        "/tickets",
+        headers=EMP_1,
+        json={"subject": "Valid", "description": "  a  ", "category": "Access"},
+    )
+    assert r_min.status_code == 201
+    assert r_min.json()["description"] == "a"
+
+    r_max = client.post(
+        "/tickets",
+        headers=EMP_1,
+        json={"subject": "Valid", "description": "d" * 2000, "category": "Access"},
+    )
+    assert r_max.status_code == 201
+
+    r_over = client.post(
+        "/tickets",
+        headers=EMP_1,
+        json={"subject": "Valid", "description": "d" * 2001, "category": "Access"},
+    )
+    assert r_over.status_code == 422
 
 
 def test_patch_ticket_updates_priority_and_category_preserving_omitted_fields(
@@ -303,6 +357,63 @@ def test_patch_ticket_returns_409_when_closed_and_403_for_employee(
     )
     assert r_closed.status_code == 409
     assert r_closed.json()["error"]["code"] == "TICKET_CLOSED"
+
+
+def test_combined_error_priority_and_nfr04_envelope(client: TestClient) -> None:
+    """CLR-04 / Section 6.4 / NFR-04: Error priority 401 -> 422 -> 404 -> 403 -> 409 -> 422."""
+    t = _create_ticket(client, EMP_1)
+    client.patch(f"/tickets/{t['id']}", headers=SPEC_3, json={"assignee_id": 3})
+    for st in ("In Progress", "Resolved", "Closed"):
+        client.patch(f"/tickets/{t['id']}/status", headers=SPEC_3, json={"status": st})
+
+    # 401 beats 422 on invalid path/body without X-User-Id
+    assert client.get("/tickets/abc").status_code == 401
+    assert client.patch(f"/tickets/{t['id']}", json={}).status_code == 401
+
+    # Format 422 beats 409 on Closed ticket; StrictInt rejects bool
+    assert (
+        client.patch(
+            f"/tickets/{t['id']}", headers=SPEC_3, json={"priority": None}
+        ).status_code
+        == 422
+    )
+    assert (
+        client.patch(
+            f"/tickets/{t['id']}", headers=SPEC_3, json={"assignee_id": True}
+        ).status_code
+        == 422
+    )
+    # Role 403 beats 409 on Closed ticket
+    assert (
+        client.patch(
+            f"/tickets/{t['id']}", headers=EMP_1, json={"priority": "Low"}
+        ).status_code
+        == 403
+    )
+    # State 409 beats semantic 422 (assignee_id=1 Employee) on Closed ticket
+    assert (
+        client.patch(
+            f"/tickets/{t['id']}", headers=SPEC_3, json={"assignee_id": 1}
+        ).status_code
+        == 409
+    )
+
+    # NFR-04: unified JSON error envelope without SQL/traceback/path leakage
+    samples = [
+        client.get("/tickets"),
+        client.get(f"/tickets/{t['id']}", headers=EMP_2),
+        client.get("/tickets/9999", headers=SPEC_3),
+        client.patch(f"/tickets/{t['id']}", headers=SPEC_3, json={"priority": "Low"}),
+        client.patch(f"/tickets/{t['id']}", headers=SPEC_3, json={}),
+    ]
+    for resp in samples:
+        body = resp.json()
+        assert set(body.keys()) == {"error"}
+        assert set(body["error"].keys()) == {"code", "message"}
+        msg = body["error"]["message"].lower()
+        assert "select " not in msg
+        assert "traceback" not in msg
+        assert "c:\\" not in msg
 
 
 def test_assign_and_unassign_it_specialist_with_explicit_null(

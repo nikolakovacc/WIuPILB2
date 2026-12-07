@@ -1,0 +1,3 @@
+task,assignee,mode,skill_active,total_time_sec,first_pass_tests,rework_count,ai_test_reruns,ai_requests,tool_model,notes
+matches_status,Долгополов Ярослав,no-AI,N/A,12,3/3,0,N/A,0,Manual (IDE),Чиста функція на 4 рядки; одразу пройшла unit-перевірку та ruff
+matches_priority,Долгополов Ярослав,AI+Skill,Так (tracker-slice v1),23,3/3,0,1,1,Antigravity / Gemini Hydrogen (Medium),Пройшла тести та ruff з першого разу; накладні витрати на запуск агента й перевірку контексту перевищили ручне написання для тривіальної функції

@@ -1,8 +1,10 @@
-"""SQLite database initialization, connection helper, and parameterized queries."""
+"""SQLite database initialization, connection scope, and parameterized queries."""
 
 from __future__ import annotations
 
 import sqlite3
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 
 SEED_USERS: tuple[tuple[int, str, str], ...] = (
@@ -41,30 +43,43 @@ CREATE TABLE IF NOT EXISTS comments (
 """
 
 
-def get_connection(db_path: str | Path) -> sqlite3.Connection:
-    """Open a SQLite connection with foreign keys enabled and Row factory."""
+@contextmanager
+def connection_scope(
+    db_path: str | Path, *, immediate: bool = False
+) -> Iterator[sqlite3.Connection]:
+    """Open a SQLite connection with FK checks, manage transaction, and always close."""
     conn = sqlite3.connect(str(db_path), check_same_thread=False)
     conn.row_factory = sqlite3.Row
-    conn.execute("PRAGMA foreign_keys = ON;")
-    return conn
+    try:
+        conn.execute("PRAGMA foreign_keys = ON;")
+        if immediate:
+            conn.execute("BEGIN IMMEDIATE;")
+        yield conn
+        if conn.in_transaction:
+            conn.commit()
+    except Exception:
+        if conn.in_transaction:
+            conn.rollback()
+        raise
+    finally:
+        conn.close()
 
 
 def init_db(db_path: str | Path) -> None:
     """Create schema tables if missing and insert seed users idempotently."""
     path = Path(db_path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    with get_connection(path) as conn:
+    with connection_scope(path) as conn:
         conn.executescript(SCHEMA_SQL)
         conn.executemany(
             "INSERT OR IGNORE INTO users (id, name, role) VALUES (?, ?, ?);",
             SEED_USERS,
         )
-        conn.commit()
 
 
 def fetch_users(db_path: Path, role: str | None = None) -> list[dict]:
     """Fetch users ordered by id ASC, optionally filtered by role."""
-    with get_connection(db_path) as conn:
+    with connection_scope(db_path) as conn:
         if role is not None:
             rows = conn.execute(
                 "SELECT id, name, role FROM users WHERE role = ? ORDER BY id ASC;",
@@ -77,14 +92,19 @@ def fetch_users(db_path: Path, role: str | None = None) -> list[dict]:
         return [dict(row) for row in rows]
 
 
+def fetch_user_by_id_conn(conn: sqlite3.Connection, user_id: int) -> dict | None:
+    """Fetch a single user by id using an active connection."""
+    row = conn.execute(
+        "SELECT id, name, role FROM users WHERE id = ?;",
+        (user_id,),
+    ).fetchone()
+    return dict(row) if row is not None else None
+
+
 def fetch_user_by_id(db_path: Path, user_id: int) -> dict | None:
     """Fetch a single user by id."""
-    with get_connection(db_path) as conn:
-        row = conn.execute(
-            "SELECT id, name, role FROM users WHERE id = ?;",
-            (user_id,),
-        ).fetchone()
-        return dict(row) if row is not None else None
+    with connection_scope(db_path) as conn:
+        return fetch_user_by_id_conn(conn, user_id)
 
 
 def insert_ticket(
@@ -97,7 +117,7 @@ def insert_ticket(
     created_at: str,
 ) -> dict:
     """Insert a new ticket with server-assigned defaults and return it."""
-    with get_connection(db_path) as conn:
+    with connection_scope(db_path, immediate=True) as conn:
         cursor = conn.execute(
             """
             INSERT INTO tickets (
@@ -108,7 +128,6 @@ def insert_ticket(
             """,
             (subject, description, category, author_id, created_at),
         )
-        conn.commit()
         row = conn.execute(
             "SELECT * FROM tickets WHERE id = ?;",
             (cursor.lastrowid,),
@@ -118,60 +137,65 @@ def insert_ticket(
 
 def fetch_all_tickets(db_path: Path) -> list[dict]:
     """Fetch all tickets ordered by created_at ASC, id ASC."""
-    with get_connection(db_path) as conn:
+    with connection_scope(db_path) as conn:
         rows = conn.execute(
             "SELECT * FROM tickets ORDER BY created_at ASC, id ASC;"
         ).fetchall()
         return [dict(row) for row in rows]
 
 
+def fetch_ticket_by_id_conn(conn: sqlite3.Connection, ticket_id: int) -> dict | None:
+    """Fetch a single ticket by id using an active connection."""
+    row = conn.execute(
+        "SELECT * FROM tickets WHERE id = ?;",
+        (ticket_id,),
+    ).fetchone()
+    return dict(row) if row is not None else None
+
+
 def fetch_ticket_by_id(db_path: Path, ticket_id: int) -> dict | None:
     """Fetch a single ticket by id."""
-    with get_connection(db_path) as conn:
-        row = conn.execute(
-            "SELECT * FROM tickets WHERE id = ?;",
-            (ticket_id,),
-        ).fetchone()
-        return dict(row) if row is not None else None
+    with connection_scope(db_path) as conn:
+        return fetch_ticket_by_id_conn(conn, ticket_id)
 
 
-def update_ticket_fields(
-    db_path: Path, ticket_id: int, updates: dict[str, object]
+def update_ticket_fields_conn(
+    conn: sqlite3.Connection,
+    ticket_id: int,
+    *,
+    category: str,
+    priority: str,
+    assignee_id: int | None,
 ) -> dict:
-    """Atomically update allowed ticket fields and return the updated row."""
-    allowed_columns = ("category", "priority", "assignee_id")
-    assignments: list[str] = []
-    values: list[object] = []
-    for col in allowed_columns:
-        if col in updates:
-            assignments.append(f"{col} = ?")
-            values.append(updates[col])
-
-    values.append(ticket_id)
-    sql = f"UPDATE tickets SET {', '.join(assignments)} WHERE id = ?;"
-    with get_connection(db_path) as conn:
-        conn.execute(sql, tuple(values))
-        conn.commit()
-        row = conn.execute(
-            "SELECT * FROM tickets WHERE id = ?;",
-            (ticket_id,),
-        ).fetchone()
-        return dict(row)
+    """Update editable ticket fields via static parameterized SQL within active tx."""
+    conn.execute(
+        """
+        UPDATE tickets
+        SET category = ?, priority = ?, assignee_id = ?
+        WHERE id = ?;
+        """,
+        (category, priority, assignee_id, ticket_id),
+    )
+    row = conn.execute(
+        "SELECT * FROM tickets WHERE id = ?;",
+        (ticket_id,),
+    ).fetchone()
+    return dict(row)
 
 
-def update_ticket_status(db_path: Path, ticket_id: int, new_status: str) -> dict:
-    """Update ticket status and return the updated row."""
-    with get_connection(db_path) as conn:
-        conn.execute(
-            "UPDATE tickets SET status = ? WHERE id = ?;",
-            (new_status, ticket_id),
-        )
-        conn.commit()
-        row = conn.execute(
-            "SELECT * FROM tickets WHERE id = ?;",
-            (ticket_id,),
-        ).fetchone()
-        return dict(row)
+def update_ticket_status_conn(
+    conn: sqlite3.Connection, ticket_id: int, new_status: str
+) -> dict:
+    """Update ticket status via static parameterized SQL within active tx."""
+    conn.execute(
+        "UPDATE tickets SET status = ? WHERE id = ?;",
+        (new_status, ticket_id),
+    )
+    row = conn.execute(
+        "SELECT * FROM tickets WHERE id = ?;",
+        (ticket_id,),
+    ).fetchone()
+    return dict(row)
 
 
 def insert_comment(
@@ -183,7 +207,7 @@ def insert_comment(
     created_at: str,
 ) -> dict:
     """Insert a comment and return it."""
-    with get_connection(db_path) as conn:
+    with connection_scope(db_path, immediate=True) as conn:
         cursor = conn.execute(
             """
             INSERT INTO comments (ticket_id, author_id, text, created_at)
@@ -191,7 +215,6 @@ def insert_comment(
             """,
             (ticket_id, author_id, text, created_at),
         )
-        conn.commit()
         row = conn.execute(
             "SELECT * FROM comments WHERE id = ?;",
             (cursor.lastrowid,),
@@ -201,7 +224,7 @@ def insert_comment(
 
 def fetch_comments_by_ticket(db_path: Path, ticket_id: int) -> list[dict]:
     """Fetch comments for a ticket ordered by created_at ASC, id ASC."""
-    with get_connection(db_path) as conn:
+    with connection_scope(db_path) as conn:
         rows = conn.execute(
             "SELECT * FROM comments WHERE ticket_id = ? ORDER BY created_at ASC, id ASC;",
             (ticket_id,),

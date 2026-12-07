@@ -1,14 +1,59 @@
-# IT Helpdesk — Навчальний репозиторій (ПЗ UX/UI + ЛР1)
+# IT Helpdesk — Навчальний репозиторій (ПЗ UX/UI + ЛР1 + ЛР2)
 
-Єдиний наскрізний репозиторій навчального проєкту **IT Helpdesk** (внутрішня система обліку та обробки технічних звернень співробітників). Репозиторій містить результати двох робіт — **Практичного заняття з UX/UI** та **Лабораторної роботи №1** (`lab01-spec`).
+Єдиний наскрізний репозиторій навчального проєкту **IT Helpdesk** (внутрішня система обліку та обробки технічних звернень співробітників). Репозиторій містить результати **Практичного заняття з UX/UI**, **Лабораторної роботи №1** (`lab01-spec`) та **Лабораторної роботи №2** (`lab02-implemented`).
 
-## Карта структури репозиторію: де лежить ПЗ, де ЛР1, а що спільне
+---
+
+## Частина 0. Лабораторна робота №2: Реалізація REST API на FastAPI + SQLite (`lab02-implemented`)
+
+* **Підсумковий звіт ЛР2:** [`docs/lab-02.md`](./docs/lab-02.md)
+* **Сценарій та текст для відеозахисту ЛР2:** [`docs/lr2_video_script.md`](./docs/lr2_video_script.md)
+* **Skill для вертикальних зрізів:** [`.agents/skills/tracker-slice/SKILL.md`](./.agents/skills/tracker-slice/SKILL.md) (версія `v1`) та [`.agents/skills/tracker-slice/references/slices.md`](./.agents/skills/tracker-slice/references/slices.md)
+* **Протокол мікроексперименту (Крок 6):** [`docs/experiment-lr2.csv`](./docs/experiment-lr2.csv)
+* **Оновлена матриця тестів (`100%` FR-01..FR-07) і AI-журнал:** [`docs/traceability.csv`](./docs/traceability.csv), [`docs/ai-log.md`](./docs/ai-log.md)
+* **Код сервісу (`app/`) та приймальні тести (`tests/`):** [`app/main.py`](./app/main.py), [`app/database.py`](./app/database.py), [`app/schemas.py`](./app/schemas.py), [`app/services.py`](./app/services.py), [`app/routes.py`](./app/routes.py), [`tests/conftest.py`](./tests/conftest.py), [`tests/test_tickets.py`](./tests/test_tickets.py), [`tests/test_comments.py`](./tests/test_comments.py)
+
+### Швидкий старт (Python 3.15.2)
+
+```powershell
+# 1. Створення віртуального середовища та встановлення зафіксованих залежностей
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements-lock.txt
+
+# 2. Локальний запуск сервісу (без прив'язки до публічного інтерфейсу)
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --reload --host 127.0.0.1
+
+# 3. Запуск приймальних тестів (тимчасова БД через tmp_path) та лінтера
+.\.venv\Scripts\python.exe -m pytest -q
+.\.venv\Scripts\python.exe -m ruff check app tests --select E4,E7,E9,F,I
+```
+
+### Приклад запиту до API
+
+```powershell
+# Створення заявки від імені Employee (Olena Koval, X-User-Id: 1)
+curl -X POST http://127.0.0.1:8000/tickets `
+  -H "Content-Type: application/json" `
+  -H "X-User-Id: 1" `
+  -d '{"subject":"Printer offline","description":"Room 204 printer does not respond","category":"Hardware"}'
+```
+
+**Навчальні обмеження:**
+* Ідентифікація користувача виконується навчальним заголовком `X-User-Id` за seed-довідником `1..4` (без паролів, сесій чи OAuth).
+* Вимога `FR-08` (AI-рекомендації тріажу) зарезервована під ЛР4 і в ЛР2 не реалізується.
+
+---
+
+## Карта структури репозиторію: де лежить ПЗ, де ЛР1, а де ЛР2
 
 | Шлях у репозиторії | Належність | Пояснення |
 | :--- | :--- | :--- |
-| [`source/requirements.md`](./source/requirements.md) | **Спільне (`ПЗ` + `ЛР1`)** | Незмінна вихідна бізнес-специфікація IT Helpdesk (`[S1]`), від якої стартували і макети в ПЗ, і технічний контракт у ЛР1 |
-| [`README.md`](./README.md) | **Спільне (`ПЗ` + `ЛР1`)** | Загальна навігація: верхній блок описує `ЛР1`, нижній блок описує `ПЗ (UX/UI)` |
-| [`docs/requirements.md`](./docs/requirements.md), [`docs/architecture.md`](./docs/architecture.md), [`docs/api-contract.md`](./docs/api-contract.md), [`docs/traceability.csv`](./docs/traceability.csv), [`docs/ai-log.md`](./docs/ai-log.md), [`docs/lab-01.md`](./docs/lab-01.md) | **Тільки `ЛР1` (`lab01-spec`)** | Повний обов'язковий комплект специфікації, архітектури, REST API, матриці тестів, зведеного AI-логу та звіту для ЛР1 |
+| [`app/`](./app), [`tests/`](./tests), [`requirements-lock.txt`](./requirements-lock.txt) | **Тільки `ЛР2` (`lab02-implemented`)** | Локальний REST-сервіс на FastAPI + SQLite (`10` маршрутів), зафіксовані залежності та `29` ізольованих тестів `pytest` |
+| [`.agents/skills/tracker-slice/`](./.agents/skills/tracker-slice) | **Тільки `ЛР2` (`lab02-implemented`)** | Skill `tracker-slice` версії `v1` ([`SKILL.md`](./.agents/skills/tracker-slice/SKILL.md)) та карта вертикальних зрізів [`references/slices.md`](./.agents/skills/tracker-slice/references/slices.md) |
+| [`docs/lab-02.md`](./docs/lab-02.md), [`docs/experiment-lr2.csv`](./docs/experiment-lr2.csv), [`docs/lr2_video_script.md`](./docs/lr2_video_script.md) | **Тільки `ЛР2` (`lab02-implemented`)** | Звіт ЛР2, протокол мікроексперименту (Крок 6) та покадровий текст озвучки відеозахисту |
+| [`source/requirements.md`](./source/requirements.md) | **Спільне (`ПЗ` + `ЛР1` + `ЛР2`)** | Незмінна вихідна бізнес-специфікація IT Helpdesk (`[S1]`), від якої стартували і макети в ПЗ, і технічний контракт у ЛР1 |
+| [`README.md`](./README.md), [`docs/traceability.csv`](./docs/traceability.csv), [`docs/ai-log.md`](./docs/ai-log.md) | **Спільне (`ЛР1` + `ЛР2`)** | Навігація, матриця простежуваності (оновлена реальними тестами в ЛР2) та зведений AI-журнал |
+| [`docs/requirements.md`](./docs/requirements.md), [`docs/architecture.md`](./docs/architecture.md), [`docs/api-contract.md`](./docs/api-contract.md), [`docs/lab-01.md`](./docs/lab-01.md) | **Тільки `ЛР1` (`lab01-spec`)** | Специфікація вимог, архітектура, REST API контракт та звіт для ЛР1 |
 | [`logs/ai_interactions_lr1/`](./logs/ai_interactions_lr1/) | **Тільки `ЛР1` (`lab01-spec`)** | Повні індивідуальні діалоги з LLM (`AI-01..AI-06`) від кожного учасника бригади як доказ відтворюваності ЛР1 |
 | `docs/01_Input_Pack_v1.0.md` .. `docs/06_Figma_Prompts_and_Review_Report_v1.0.md`, `docs/drafts/` | **Тільки `ПЗ (UX/UI)`** | Артефакти та чернетки практичного заняття з проєктування UX/UI-макета |
 | `logs/Decision_Log.md`, `logs/AI_Interaction_Log.md`, `logs/Defect_and_Change_Log.md`, `logs/ai_interactions/` | **Тільки `ПЗ (UX/UI)`** | Журнали рішень (`D-01..D-08`), дефектів і повні діалоги практичного заняття з UX/UI |
