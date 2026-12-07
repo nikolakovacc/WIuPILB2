@@ -57,12 +57,46 @@ def create_ticket(db_path: Path, payload: TicketCreate, current_user: dict) -> d
     )
 
 
-def list_tickets(db_path: Path, current_user: dict) -> list[dict]:
-    """List tickets visible to the current user."""
+def matches_status(ticket: dict, value: str | None) -> bool:
+    """Return True if value is None or ticket status matches value."""
+    if value is None:
+        return True
+    return ticket["status"] == value
+
+
+def matches_priority(ticket: dict, value: str | None) -> bool:
+    """Return True if value is None or ticket priority matches value."""
+    if value is None:
+        return True
+    return ticket["priority"] == value
+
+
+def matches_category(ticket: dict, value: str | None) -> bool:
+    """Return True if value is None or ticket category matches value."""
+    if value is None:
+        return True
+    return ticket["category"] == value
+
+
+def list_tickets(
+    db_path: Path,
+    current_user: dict,
+    *,
+    status: str | None = None,
+    priority: str | None = None,
+    category: str | None = None,
+) -> list[dict]:
+    """List tickets visible to current user, filtered by status/priority/category (AND)."""
     tickets = database.fetch_all_tickets(db_path)
     if current_user["role"] == "Employee":
         tickets = [t for t in tickets if t["author_id"] == current_user["id"]]
-    return tickets
+    return [
+        t
+        for t in tickets
+        if matches_status(t, status)
+        and matches_priority(t, priority)
+        and matches_category(t, category)
+    ]
 
 
 def list_important_tickets(db_path: Path, current_user: dict) -> list[dict]:

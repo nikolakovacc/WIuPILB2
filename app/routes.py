@@ -11,9 +11,12 @@ from app import database, services
 from app.schemas import (
     CommentCreate,
     CommentResponse,
+    TicketCategory,
     TicketCreate,
     TicketPatch,
+    TicketPriority,
     TicketResponse,
+    TicketStatus,
     TicketStatusPatch,
     UserResponse,
     UserRole,
@@ -98,10 +101,19 @@ def post_ticket(
 def get_tickets(
     request: Request,
     current_user: Annotated[dict, Depends(get_current_user)],
+    status: Annotated[TicketStatus | None, Query()] = None,
+    priority: Annotated[TicketPriority | None, Query()] = None,
+    category: Annotated[TicketCategory | None, Query()] = None,
 ) -> list[dict]:
-    """List tickets visible to current user."""
-    _reject_unknown_query_params(request, set())
-    return services.list_tickets(get_db_path(request), current_user)
+    """List tickets visible to current user with optional AND filters."""
+    _reject_unknown_query_params(request, {"status", "priority", "category"})
+    return services.list_tickets(
+        get_db_path(request),
+        current_user,
+        status=status,
+        priority=priority,
+        category=category,
+    )
 
 
 @router.get("/tickets/important", response_model=list[TicketResponse])
