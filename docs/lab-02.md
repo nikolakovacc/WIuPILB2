@@ -4,8 +4,7 @@
 
 * **Проєкт:** IT Helpdesk (внутрішня система обліку та обробки технічних звернень співробітників).
 * **Бригада:** Солоха Данило, Зінченко Нікіта, Долгополов Ярослав.
-* **Репозиторій GitHub:** [https://github.com/NureSolokhaDanylo/WIuPI](https://github.com/NureSolokhaDanylo/WIuPI) (теги `lab02-skill-v0`, `lab02-ai-draft`, `lab02-implemented`)
-* **Сценарій та озвучка відеозахисту:** [`docs/lr2_video_script.md`](./lr2_video_script.md)
+* **Репозиторій GitHub:** [https://github.com/nikolakovacc/WIuPILB2](https://github.com/nikolakovacc/WIuPILB2) (теги `lab02-skill-v0`, `lab02-ai-draft`, `lab02-implemented`)
 
 ---
 
@@ -18,7 +17,7 @@
 2. Провела Крок 0 — перевірку автоматичного вибору Skill на 6 запитах у нових сеансах, і зафіксувала тег `lab02-skill-v0` до першого коміту коду.
 3. Реалізувала каркас (`GET /health`, ініціалізація SQLite з `PRAGMA foreign_keys = ON` і 4 seed-користувачами) та всі 7 активних функціональних вимог [`FR-01`..`FR-07`](./requirements.md#21-%D0%BF%D0%B5%D1%80%D0%B5%D0%BB%D1%96%D0%BA-%D1%84%D1%83%D0%BD%D0%BA%D1%86%D1%96%D0%BE%D0%BD%D0%B0%D0%BB%D1%8C%D0%BD%D0%B8%D1%85-%D0%B2%D0%B8%D0%BC%D0%BE%D0%B3) (10 маршрутів із [`docs/api-contract.md`](./api-contract.md)); вимогу `FR-08` (`US-10`, AI-тріаж) залишено під ЛР4.
 4. Виконала **Зріз B** (`PATCH /tickets/{id}`, `PATCH /tickets/{id}/status`, призначення/зняття виконавця, матриця 4x4) за допомогою агента зі Skill `tracker-slice v0`, зберегла первинний AI-патч під тегом `lab02-ai-draft`, провела ручне рев'ю `diff` й оновила Skill до `v1`.
-5. Провела мікроексперимент Кроку 6 (`matches_status` без AI проти `matches_priority` з AI + Skill `v1`), інтегрувала `AND`-фільтрацію (Зріз D), усунула ризики під час фінального рев'ю (коміт `3f4bf4b`) і підтвердила працездатність 29 тестами `pytest`, лінтером `ruff` та `bandit` (`0` зауважень).
+5. Провела мікроексперимент Кроку 6 (`matches_status` без AI проти `matches_priority` з AI + Skill `v1`), інтегрувала `AND`-фільтрацію (Зріз D), усунула ризики під час фінального рев'ю (коміт `b508870`) і підтвердила працездатність 29 тестами `pytest`, лінтером `ruff` та `bandit` (`0` зауважень).
 
 ---
 
@@ -58,10 +57,10 @@
 
 Для Кроку 5 делеговано **Зріз B** (`AI-08` у [`docs/ai-log.md`](./ai-log.md)). Агент прочитав виключно розділи Зрізу B з `references/slices.md` (`docs/api-contract.md` 3.7–3.8 та `docs/requirements.md` 6.2–6.3), склав план із 4 кроків і змінив лише дозволені файли ([`app/services.py`](../app/services.py) та [`app/routes.py`](../app/routes.py) — коміт `edfe039`, тег **`lab02-ai-draft`**).
 
-**Порівняння `AI-draft` і фінальної версії та перевірені ризикові місця (`edfe039` vs `3f4bf4b`):**
+**Порівняння `AI-draft` і фінальної версії та перевірені ризикові місця (`edfe039` vs `b508870`):**
 1. **Обробка `unset` проти `null` у `PATCH /tickets/{id}`:** під час ручного рев'ю `git diff` перевірено `patch_ticket()` — використано `payload.model_fields_set`, завдяки чому `{"assignee_id": null}` записує `NULL` у БД, відсутнє поле не змінюється, а `{}` одразу відхиляється з `422`.
-2. **Межа транзакції та усунення `bandit B608` (змінено після рев'ю у `3f4bf4b`):** у первинному коді `with sqlite3.connect(...)` не закривав з'єднання, читання й запис у `PATCH` виконувалися у двох окремих з'єднаннях, а `update_ticket_fields()` формувала `SET` через f-string (`bandit B608`). У фінальній версії впроваджено `connection_scope(..., immediate=True)` з `BEGIN IMMEDIATE` і гарантованим `conn.close()` у `finally`, що охоплює читання стану, перевірку правил і статичний `UPDATE tickets SET category = ?, priority = ?, assignee_id = ? WHERE id = ?;` однією транзакцією (`bandit`: `0` зауважень).
-3. **Ізоляція робочої БД при імпорті (`NFR-03`, змінено у `3f4bf4b`):** ініціалізацію `DEFAULT_DB_PATH` (`data/app.db`) перенесено у FastAPI `lifespan`, завдяки чому імпорт `app.main` під час запуску `pytest` не створює і не торкається `data/app.db`.
+2. **Межа транзакції та усунення `bandit B608` (змінено після рев'ю у `b508870`):** у первинному коді `with sqlite3.connect(...)` не закривав з'єднання, читання й запис у `PATCH` виконувалися у двох окремих з'єднаннях, а `update_ticket_fields()` формувала `SET` через f-string (`bandit B608`). У фінальній версії впроваджено `connection_scope(..., immediate=True)` з `BEGIN IMMEDIATE` і гарантованим `conn.close()` у `finally`, що охоплює читання стану, перевірку правил і статичний `UPDATE tickets SET category = ?, priority = ?, assignee_id = ? WHERE id = ?;` однією транзакцією (`bandit`: `0` зауважень).
+3. **Ізоляція робочої БД при імпорті (`NFR-03`, змінено у `b508870`):** ініціалізацію `DEFAULT_DB_PATH` (`data/app.db`) перенесено у FastAPI `lifespan`, завдяки чому імпорт `app.main` під час запуску `pytest` не створює і не торкається `data/app.db`.
 4. **Порядок пріоритету помилок:** перевірено і покрито тестами комбіновані випадки: `401 -> 422 (формат/схема) -> 404 -> 403 -> 409 (TICKET_CLOSED) -> 422 (роль/існування assignee_id)`.
 
 ### 3.3. Зміна Skill `v0 -> v1` і причина
@@ -117,14 +116,13 @@
 * Маршрути REST API та залежність `X-User-Id`: [`app/routes.py`](../app/routes.py)
 * Тестова фікстура `tmp_path` та набір приймальних тестів: [`tests/conftest.py`](../tests/conftest.py), [`tests/test_tickets.py`](../tests/test_tickets.py), [`tests/test_comments.py`](../tests/test_comments.py)
 
-### Skill, документація, журнали та відеозахист
+### Skill, документація та журнали
 * Skill `tracker-slice` (версія `v1`) та карта зрізів: [`.agents/skills/tracker-slice/SKILL.md`](../.agents/skills/tracker-slice/SKILL.md), [`.agents/skills/tracker-slice/references/slices.md`](../.agents/skills/tracker-slice/references/slices.md)
 * Звіт ЛР2: [`docs/lab-02.md`](./lab-02.md)
 * Протокол мікроексперименту (Крок 6): [`docs/experiment-lr2.csv`](./experiment-lr2.csv)
 * Матриця простежуваності (оновлена реальними тестами, 100%): [`docs/traceability.csv`](./traceability.csv)
 * Зведений журнал AI-взаємодій (`AI-07..AI-09`): [`docs/ai-log.md`](./ai-log.md)
 * Інструкція встановлення, запуску й тестування: [`README.md`](../README.md) і [`requirements-lock.txt`](../requirements-lock.txt)
-* Текст озвучки для відеозахисту ЛР2: [`docs/lr2_video_script.md`](./lr2_video_script.md)
 
 ### Ключові Git-коміти та теги
 * `2388556` (`lab01-spec`) — базова специфікація ЛР1, `.gitignore` та `requirements-lock.txt`
@@ -134,5 +132,5 @@
 * `edfe039` (`lab02-ai-draft`) — первинний AI-патч зрізу B (`PATCH` полів, виконавець, матриця 4x4)
 * `45e95e0` — зріз D (фільтри `AND`) та повний набір тестів `pytest`
 * `721e4ab` — оновлення Skill `tracker-slice` до `v1`
-* `3f4bf4b` — підсумкове рев'ю: `BEGIN IMMEDIATE` транзакції, закриття з'єднань, статичний SQL (`0` у `bandit`), ізоляція `data/app.db` через `lifespan`, додаткові тести (`29 passed`)
+* `b508870` — підсумкове рев'ю: `BEGIN IMMEDIATE` транзакції, закриття з'єднань, статичний SQL (`0` у `bandit`), ізоляція `data/app.db` через `lifespan`, додаткові тести (`29 passed`)
 * фінальний коміт із документацією та звітом позначається тегом **`lab02-implemented`**

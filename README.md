@@ -7,7 +7,6 @@
 ## Частина 0. Лабораторна робота №2: Реалізація REST API на FastAPI + SQLite (`lab02-implemented`)
 
 * **Підсумковий звіт ЛР2:** [`docs/lab-02.md`](./docs/lab-02.md)
-* **Сценарій та текст для відеозахисту ЛР2:** [`docs/lr2_video_script.md`](./docs/lr2_video_script.md)
 * **Skill для вертикальних зрізів:** [`.agents/skills/tracker-slice/SKILL.md`](./.agents/skills/tracker-slice/SKILL.md) (версія `v1`) та [`.agents/skills/tracker-slice/references/slices.md`](./.agents/skills/tracker-slice/references/slices.md)
 * **Протокол мікроексперименту (Крок 6):** [`docs/experiment-lr2.csv`](./docs/experiment-lr2.csv)
 * **Оновлена матриця тестів (`100%` FR-01..FR-07) і AI-журнал:** [`docs/traceability.csv`](./docs/traceability.csv), [`docs/ai-log.md`](./docs/ai-log.md)
@@ -50,7 +49,7 @@ curl -X POST http://127.0.0.1:8000/tickets `
 | :--- | :--- | :--- |
 | [`app/`](./app), [`tests/`](./tests), [`requirements-lock.txt`](./requirements-lock.txt) | **Тільки `ЛР2` (`lab02-implemented`)** | Локальний REST-сервіс на FastAPI + SQLite (`10` маршрутів), зафіксовані залежності та `29` ізольованих тестів `pytest` |
 | [`.agents/skills/tracker-slice/`](./.agents/skills/tracker-slice) | **Тільки `ЛР2` (`lab02-implemented`)** | Skill `tracker-slice` версії `v1` ([`SKILL.md`](./.agents/skills/tracker-slice/SKILL.md)) та карта вертикальних зрізів [`references/slices.md`](./.agents/skills/tracker-slice/references/slices.md) |
-| [`docs/lab-02.md`](./docs/lab-02.md), [`docs/experiment-lr2.csv`](./docs/experiment-lr2.csv), [`docs/lr2_video_script.md`](./docs/lr2_video_script.md) | **Тільки `ЛР2` (`lab02-implemented`)** | Звіт ЛР2, протокол мікроексперименту (Крок 6) та покадровий текст озвучки відеозахисту |
+| [`docs/lab-02.md`](./docs/lab-02.md), [`docs/experiment-lr2.csv`](./docs/experiment-lr2.csv) | **Тільки `ЛР2` (`lab02-implemented`)** | Звіт ЛР2 та протокол мікроексперименту (Крок 6) |
 | [`source/requirements.md`](./source/requirements.md) | **Спільне (`ПЗ` + `ЛР1` + `ЛР2`)** | Незмінна вихідна бізнес-специфікація IT Helpdesk (`[S1]`), від якої стартували і макети в ПЗ, і технічний контракт у ЛР1 |
 | [`README.md`](./README.md), [`docs/traceability.csv`](./docs/traceability.csv), [`docs/ai-log.md`](./docs/ai-log.md) | **Спільне (`ЛР1` + `ЛР2`)** | Навігація, матриця простежуваності (оновлена реальними тестами в ЛР2) та зведений AI-журнал |
 | [`docs/requirements.md`](./docs/requirements.md), [`docs/architecture.md`](./docs/architecture.md), [`docs/api-contract.md`](./docs/api-contract.md), [`docs/lab-01.md`](./docs/lab-01.md) | **Тільки `ЛР1` (`lab01-spec`)** | Специфікація вимог, архітектура, REST API контракт та звіт для ЛР1 |
