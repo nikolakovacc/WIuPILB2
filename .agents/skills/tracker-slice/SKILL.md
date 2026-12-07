@@ -9,8 +9,8 @@ description: Реалізує один вертикальний зріз IT Help
 Шляхи `docs/`, `app/`, `tests/` — від кореня репозиторію; `references/` — від теки цього Skill.
 
 ## Розподіл відповідальності (docs/architecture.md)
-- `schemas.py` — перевірка вхідних даних (`trim`, довжини, `extra="forbid"`);
-- `services.py` — бізнес-правила: ізоляція `Employee`, матриця станів 4x4, фільтрація, перевірка ролі `assignee_id`;
+- `schemas.py` — перевірка вхідних даних (`trim`, довжини, `extra="forbid"`, `StrictInt` для ID);
+- `services.py` — бізнес-правила: ізоляція `Employee`, матриця станів 4x4, `model_fields_set` у `PATCH` (розрізнення відсутнього поля та явного `null` для `assignee_id`), порядок кодів `401 -> 422 -> 404 -> 403 -> 409 -> 422`;
 - `database.py` — схема SQLite (`PRAGMA foreign_keys = ON`), seed-користувачі, параметризовані запити;
 - `routes.py` або `main.py` — заголовок `X-User-Id`, HTTP-відповіді та єдиний формат помилок `{"error": {"code", "message"}}`.
 
