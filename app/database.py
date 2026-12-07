@@ -1,4 +1,4 @@
-"""SQLite database initialization, connection helper, and seed users."""
+"""SQLite database initialization, connection helper, and parameterized queries."""
 
 from __future__ import annotations
 
@@ -60,3 +60,150 @@ def init_db(db_path: str | Path) -> None:
             SEED_USERS,
         )
         conn.commit()
+
+
+def fetch_users(db_path: Path, role: str | None = None) -> list[dict]:
+    """Fetch users ordered by id ASC, optionally filtered by role."""
+    with get_connection(db_path) as conn:
+        if role is not None:
+            rows = conn.execute(
+                "SELECT id, name, role FROM users WHERE role = ? ORDER BY id ASC;",
+                (role,),
+            ).fetchall()
+        else:
+            rows = conn.execute(
+                "SELECT id, name, role FROM users ORDER BY id ASC;"
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+
+def fetch_user_by_id(db_path: Path, user_id: int) -> dict | None:
+    """Fetch a single user by id."""
+    with get_connection(db_path) as conn:
+        row = conn.execute(
+            "SELECT id, name, role FROM users WHERE id = ?;",
+            (user_id,),
+        ).fetchone()
+        return dict(row) if row is not None else None
+
+
+def insert_ticket(
+    db_path: Path,
+    *,
+    subject: str,
+    description: str,
+    category: str,
+    author_id: int,
+    created_at: str,
+) -> dict:
+    """Insert a new ticket with server-assigned defaults and return it."""
+    with get_connection(db_path) as conn:
+        cursor = conn.execute(
+            """
+            INSERT INTO tickets (
+                subject, description, category, status, priority,
+                author_id, assignee_id, created_at
+            )
+            VALUES (?, ?, ?, 'Open', 'Not Set', ?, NULL, ?);
+            """,
+            (subject, description, category, author_id, created_at),
+        )
+        conn.commit()
+        row = conn.execute(
+            "SELECT * FROM tickets WHERE id = ?;",
+            (cursor.lastrowid,),
+        ).fetchone()
+        return dict(row)
+
+
+def fetch_all_tickets(db_path: Path) -> list[dict]:
+    """Fetch all tickets ordered by created_at ASC, id ASC."""
+    with get_connection(db_path) as conn:
+        rows = conn.execute(
+            "SELECT * FROM tickets ORDER BY created_at ASC, id ASC;"
+        ).fetchall()
+        return [dict(row) for row in rows]
+
+
+def fetch_ticket_by_id(db_path: Path, ticket_id: int) -> dict | None:
+    """Fetch a single ticket by id."""
+    with get_connection(db_path) as conn:
+        row = conn.execute(
+            "SELECT * FROM tickets WHERE id = ?;",
+            (ticket_id,),
+        ).fetchone()
+        return dict(row) if row is not None else None
+
+
+def update_ticket_fields(
+    db_path: Path, ticket_id: int, updates: dict[str, object]
+) -> dict:
+    """Atomically update allowed ticket fields and return the updated row."""
+    allowed_columns = ("category", "priority", "assignee_id")
+    assignments: list[str] = []
+    values: list[object] = []
+    for col in allowed_columns:
+        if col in updates:
+            assignments.append(f"{col} = ?")
+            values.append(updates[col])
+
+    values.append(ticket_id)
+    sql = f"UPDATE tickets SET {', '.join(assignments)} WHERE id = ?;"
+    with get_connection(db_path) as conn:
+        conn.execute(sql, tuple(values))
+        conn.commit()
+        row = conn.execute(
+            "SELECT * FROM tickets WHERE id = ?;",
+            (ticket_id,),
+        ).fetchone()
+        return dict(row)
+
+
+def update_ticket_status(db_path: Path, ticket_id: int, new_status: str) -> dict:
+    """Update ticket status and return the updated row."""
+    with get_connection(db_path) as conn:
+        conn.execute(
+            "UPDATE tickets SET status = ? WHERE id = ?;",
+            (new_status, ticket_id),
+        )
+        conn.commit()
+        row = conn.execute(
+            "SELECT * FROM tickets WHERE id = ?;",
+            (ticket_id,),
+        ).fetchone()
+        return dict(row)
+
+
+def insert_comment(
+    db_path: Path,
+    *,
+    ticket_id: int,
+    author_id: int,
+    text: str,
+    created_at: str,
+) -> dict:
+    """Insert a comment and return it."""
+    with get_connection(db_path) as conn:
+        cursor = conn.execute(
+            """
+            INSERT INTO comments (ticket_id, author_id, text, created_at)
+            VALUES (?, ?, ?, ?);
+            """,
+            (ticket_id, author_id, text, created_at),
+        )
+        conn.commit()
+        row = conn.execute(
+            "SELECT * FROM comments WHERE id = ?;",
+            (cursor.lastrowid,),
+        ).fetchone()
+        return dict(row)
+
+
+def fetch_comments_by_ticket(db_path: Path, ticket_id: int) -> list[dict]:
+    """Fetch comments for a ticket ordered by created_at ASC, id ASC."""
+    with get_connection(db_path) as conn:
+        rows = conn.execute(
+            "SELECT * FROM comments WHERE ticket_id = ? ORDER BY created_at ASC, id ASC;",
+            (ticket_id,),
+        ).fetchall()
+        return [dict(row) for row in rows]

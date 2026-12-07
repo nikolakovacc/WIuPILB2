@@ -9,6 +9,8 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 from app.database import init_db
+from app.routes import router
+from app.services import AppError
 
 DEFAULT_DB_PATH = Path("data/app.db")
 
@@ -20,6 +22,13 @@ def create_app(db_path: str | Path = DEFAULT_DB_PATH) -> FastAPI:
 
     application = FastAPI(title="IT Helpdesk API", version="1.0.0")
     application.state.db_path = resolved_path
+
+    @application.exception_handler(AppError)
+    async def app_error_handler(request: Request, exc: AppError) -> JSONResponse:
+        return JSONResponse(
+            status_code=exc.status_code,
+            content={"error": {"code": exc.code, "message": exc.message}},
+        )
 
     @application.exception_handler(RequestValidationError)
     async def validation_exception_handler(
@@ -46,6 +55,7 @@ def create_app(db_path: str | Path = DEFAULT_DB_PATH) -> FastAPI:
             )
         return JSONResponse(status_code=200, content={"status": "ok"})
 
+    application.include_router(router)
     return application
 
 
