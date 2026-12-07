@@ -12,7 +12,9 @@ from app.schemas import (
     CommentCreate,
     CommentResponse,
     TicketCreate,
+    TicketPatch,
     TicketResponse,
+    TicketStatusPatch,
     UserResponse,
     UserRole,
 )
@@ -121,6 +123,32 @@ def get_ticket(
     """Get details of a single ticket."""
     _validate_positive_id(ticket_id)
     return services.get_ticket(get_db_path(request), ticket_id, current_user)
+
+
+@router.patch("/tickets/{ticket_id}", response_model=TicketResponse)
+def patch_ticket(
+    request: Request,
+    ticket_id: int,
+    payload: TicketPatch,
+    current_user: Annotated[dict, Depends(get_current_user)],
+) -> dict:
+    """Partially update ticket category, priority, or assignee_id."""
+    _validate_positive_id(ticket_id)
+    return services.patch_ticket(get_db_path(request), ticket_id, payload, current_user)
+
+
+@router.patch("/tickets/{ticket_id}/status", response_model=TicketResponse)
+def patch_ticket_status(
+    request: Request,
+    ticket_id: int,
+    payload: TicketStatusPatch,
+    current_user: Annotated[dict, Depends(get_current_user)],
+) -> dict:
+    """Change ticket status according to the 4x4 transition matrix."""
+    _validate_positive_id(ticket_id)
+    return services.patch_ticket_status(
+        get_db_path(request), ticket_id, payload, current_user
+    )
 
 
 @router.post("/tickets/{ticket_id}/comments", response_model=CommentResponse, status_code=201)
